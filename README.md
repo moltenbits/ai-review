@@ -19,7 +19,7 @@ Reviews a GitHub pull request and creates a **pending (draft) review**. The draf
 
 ### `/local-review`
 
-Reviews local code changes (diff from main branch) or the full codebase. Produces a structured markdown report at `/tmp/local-review.md`.
+Reviews local code changes (diff from main branch) or the full codebase. Produces a structured markdown report at `/tmp/local-review-<session-id>.md` (the session ID keeps concurrent reviews from colliding).
 
 ```
 /local-review [path] [--all [path]]
@@ -46,7 +46,7 @@ You: "Review PR #123"
 Claude: *Launches 5 agents, creates pending review with batched comments and suggestions*
 
 You: "/local-review"
-Claude: *Reviews branch diff, writes structured report to /tmp/local-review.md*
+Claude: *Reviews branch diff, writes structured report to /tmp/local-review-<session-id>.md*
 
 You: "/local-review --all ./src/auth"
 Claude: *Reviews all tracked files under src/auth*

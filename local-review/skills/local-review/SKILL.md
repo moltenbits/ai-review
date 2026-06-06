@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 ## Overview
 
-Review local code — either changes from the main branch or the full codebase — using 5 specialized review agents in parallel. Produces a structured markdown report at `/tmp/local-review.md` with P0-P3 severity findings.
+Review local code — either changes from the main branch or the full codebase — using 5 specialized review agents in parallel. Produces a structured markdown report at `/tmp/local-review-<session-id>.md` with P0-P3 severity findings. The session ID keeps concurrent reviews from different Claude instances from clobbering each other's report.
 
 This skill uses the same agents, severity system, and confidence threshold as `github-pr-review`, but targets local code instead of a GitHub PR.
 
@@ -166,7 +166,19 @@ All agents use **80+ confidence threshold**:
 
 ### 5. Consolidate findings
 
-Write a single markdown file to `/tmp/local-review.md`:
+First, resolve the output path **once** and reuse the exact resolved string for the rest of the workflow (steps 5–7). Do not recompute it per step.
+
+```bash
+# Unique per Claude session so concurrent reviews don't clobber each other.
+# Uses the first 8 chars of $CLAUDE_CODE_SESSION_ID (set by Claude Code and
+# stable for the whole session); falls back to the shell PID if it's unset.
+SID="${CLAUDE_CODE_SESSION_ID:-$$}"
+echo "/tmp/local-review-${SID:0:8}.md"
+```
+
+Below, `$REVIEW_FILE` refers to this resolved path — substitute the actual value, since shell variables do not persist between separate commands.
+
+Write a single markdown file to `$REVIEW_FILE`:
 
 ```markdown
 # Local Review
@@ -215,13 +227,13 @@ Write a single markdown file to `/tmp/local-review.md`:
 
 ### 6. Open the review file
 
-- If `mcp__ide__openFile` tool is available, use it to open `/tmp/local-review.md` in the IDE.
-- Otherwise, run: `idea <current_project_dir> /tmp/local-review.md` (falls back to `open /tmp/local-review.md` if `idea` is not available). The project dir ensures IntelliJ opens the file in the correct window.
+- If `mcp__ide__openFile` tool is available, use it to open `$REVIEW_FILE` in the IDE.
+- Otherwise, run: `idea <current_project_dir> $REVIEW_FILE` (falls back to `open $REVIEW_FILE` if `idea` is not available). The project dir ensures IntelliJ opens the file in the correct window.
 
 ### 7. Tell the user
 
 ```
-Review written to /tmp/local-review.md with <N> findings.
+Review written to $REVIEW_FILE with <N> findings.
 
 <severity summary, e.g.: 1 Critical (P0), 3 High (P1), 2 Medium (P2)>
 ```

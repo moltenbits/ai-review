@@ -244,6 +244,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **local-review** — Output file is now `/tmp/local-review-<session-id>.md` (previously `/tmp/local-review.md`), where `<session-id>` is the first 8 characters of the `$CLAUDE_CODE_SESSION_ID` env var. This prevents concurrent reviews from multiple Claude instances from overwriting each other's report. Falls back to the shell PID (`$$`) if the session ID is unset.
+
 ### Planned
 - Multi-line code suggestion examples
 - Additional event type scenarios
