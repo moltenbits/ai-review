@@ -48,7 +48,28 @@ Only findings with **confidence >= 80%** are emitted, scored **P0–P3**, with s
 
 ## Option 1: Interactive Agent Skills
 
+The `skills/` directory follows the open [Agent Skills (`agentskills.io`)](https://agentskills.io) format, so the same skills work across every major AI coding harness.
+
+### Quick Reference by Harness
+
+| Harness / Editor | Global Skills Path | Project Skills Path | Install Command |
+|------------------|--------------------|---------------------|-----------------|
+| **Universal (`npx skills`)** | Auto-detected | Auto-detected | `npx skills add moltenbits/claude-review` |
+| **Shared `.agents/skills`** | `~/.agents/skills/` | `.agents/skills/` | `./scripts/install.sh --target agents` |
+| **Google Antigravity** *(Gemini 4 Neon)* | `~/.gemini/config/plugins/` or `~/.gemini/config/skills/` | `.agents/skills/` | `agy plugin install ./plugins/ai-review` or `--target antigravity` |
+| **Google Gemini CLI** | `~/.gemini/skills/` | `.gemini/skills/` *(or `.agents/skills/`)* | `./scripts/install.sh --target gemini-cli` |
+| **OpenAI Codex** *(GPT-6.3 Astra)* | `~/.agents/skills/` (+ `~/.codex/agents/`) | `.agents/skills/` (+ `.codex/agents/`) | `./scripts/install.sh --target codex --with-codex-agents` |
+| **Claude Code** | `~/.claude/skills/` | `.claude/skills/` | `./scripts/install.sh --target claude` |
+| **Cursor** | `~/.cursor/skills/` | `.cursor/skills/` *(or `.agents/skills/`)* | `./scripts/install.sh --target cursor` |
+| **GitHub Copilot** *(VS Code)* | `~/.copilot/skills/` | `.github/skills/` *(or `.agents/skills/`)* | `./scripts/install.sh --target copilot` |
+| **Windsurf** | `~/.codeium/windsurf/skills/` | `.windsurf/skills/` | `./scripts/install.sh --target windsurf` |
+| **OpenCode** | `~/.config/opencode/skills/` | `.opencode/skills/` *(or `.agents/skills/`)* | `./scripts/install.sh --target opencode` |
+
+> Tip: `./scripts/install.sh` accepts comma-separated targets (e.g. `--target antigravity,codex,claude,cursor`), `--scope project --dir /path/to/repo`, `--mode copy` (defaults to `symlink`), and `--uninstall`.
+
 ### Universal Install (`npx skills`)
+
+Interactive installer supporting Antigravity, Codex, Claude Code, Gemini CLI, Cursor, Copilot, Windsurf, OpenCode, and more:
 
 ```bash
 npx skills add moltenbits/claude-review
@@ -67,8 +88,15 @@ agy plugin install ./plugins/ai-review
 Or install skills directly with the bundled installer:
 
 ```bash
-./scripts/install.sh --target antigravity          # Global (~/.gemini/config/skills)
-./scripts/install.sh --target agents --scope project --dir /path/to/repo
+./scripts/install.sh --target antigravity                                # Global (~/.gemini/config/skills)
+./scripts/install.sh --target agents --scope project --dir /path/to/repo # Project (.agents/skills)
+```
+
+### Google Gemini CLI
+
+```bash
+./scripts/install.sh --target gemini-cli                                 # Global (~/.gemini/skills)
+./scripts/install.sh --target gemini-cli --scope project --dir /path/to/repo
 ```
 
 ### OpenAI Codex (GPT-6.3 Astra)
@@ -81,24 +109,50 @@ Or install skills directly with the bundled installer:
 ./scripts/install.sh --target codex --scope project --dir /path/to/repo --with-codex-agents
 ```
 
-Invoke in Codex using `$github-pr-review` / `$local-review` (or natural language like *"Review PR #123"*).
+Invoke in Codex with `$github-pr-review` / `$local-review` (or natural language like *"Review PR #123"*).
 
-### Install Everywhere at Once
+### Claude Code
 
 ```bash
-./scripts/install.sh --target all --with-codex-agents
+./scripts/install.sh --target claude                                     # Global (~/.claude/skills)
+./scripts/install.sh --target claude --scope project --dir /path/to/repo # Project (.claude/skills)
 ```
+
+### Cursor, GitHub Copilot, Windsurf & OpenCode
+
+```bash
+# Pick any combination of targets (global by default; add --scope project --dir <repo> for team sharing)
+./scripts/install.sh --target cursor
+./scripts/install.sh --target copilot
+./scripts/install.sh --target windsurf
+./scripts/install.sh --target opencode
+
+# Or install multiple harnesses in one command
+./scripts/install.sh --target antigravity,codex,claude,cursor,copilot --with-codex-agents
+```
+
+> For team-wide sharing across Antigravity, Codex, Cursor, Copilot, Gemini CLI, and OpenCode from a single folder, commit skills into `.agents/skills/`:
+> ```bash
+> ./scripts/install.sh --target agents --scope project --dir /path/to/repo --mode copy
+> ```
 
 ### Interactive Usage
 
-- **PR review**: `/github-pr-review [PR_NUMBER] [--offline]` (or `$github-pr-review` in Codex)
-- **Local review**: `/local-review [path] [--all [path]] [--base <branch>]` (or `$local-review` in Codex)
+- **PR review (Change-Focused):** `/github-pr-review [PR_NUMBER] [--offline]` (or `$github-pr-review` in Codex)
+- **Local diff review (Change-Focused):** `/local-review [path] [--base <branch>]` (or `$local-review` in Codex)
+- **Codebase audit (broad, includes pre-existing issues & P3):** `/local-review --all [path]`
 
 ---
 
 ## Option 2: Headless CLI & CI Automation
 
 Requires **Node.js >= 20** (zero `npm install` needed), `git`, and `gh` (for PR reviews).
+
+Optional global command link (so you can run `ai-review` from any repo instead of `node /path/to/bin/ai-review.mjs`):
+
+```bash
+npm link
+```
 
 ### Check Available Providers
 
@@ -119,23 +173,25 @@ node bin/ai-review.mjs providers
 ### Examples
 
 ```bash
-# Review current branch's PR with Google Gemini 4 Neon API (creates PENDING draft)
+# Google Gemini 4 Neon (REST API — creates PENDING draft)
 GEMINI_API_KEY=... node bin/ai-review.mjs pr --provider gemini --model gemini-4-neon
 
-# Review PR #123 offline with OpenAI GPT-6.3 Astra API
+# OpenAI GPT-6.3 Astra (Responses API — offline mode)
 OPENAI_API_KEY=... node bin/ai-review.mjs pr 123 --provider openai --model gpt-6.3-astra --offline
 
-# Review PR #123 using your local Antigravity CLI login (no API key needed)
+# Anthropic Claude (Messages API)
+ANTHROPIC_API_KEY=... node bin/ai-review.mjs pr 123 --provider anthropic --model claude-sonnet-4-6
+
+# Local coding CLIs (uses your existing interactive login — no API key needed)
 node bin/ai-review.mjs pr 123 --provider agy --model gemini-4-neon-xhigh
-
-# Review PR #123 using your local Codex CLI login (no API key needed)
 node bin/ai-review.mjs pr 123 --provider codex --model gpt-6.3-astra
+node bin/ai-review.mjs pr 123 --provider claude
 
-# Review local branch changes (or full directory with --all)
+# Local diff review (Change-Focused) or full directory audit (--all includes P3 & pre-existing)
 node bin/ai-review.mjs local --provider gemini
 node bin/ai-review.mjs local ./src/auth --all --provider openai
 
-# Use any OpenAI-compatible endpoint (OpenRouter, Ollama, LiteLLM, vLLM)
+# OpenAI-compatible endpoints (OpenRouter, Ollama, LiteLLM, vLLM, Azure)
 OPENAI_BASE_URL=http://localhost:11434/v1 node bin/ai-review.mjs local \
   --provider openai-compat --model qwen2.5-coder:32b
 

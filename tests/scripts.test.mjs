@@ -162,6 +162,39 @@ test('install.sh installs and uninstalls skills and Codex agents into an isolate
     assert.equal(uninstall.code, 0, uninstall.stderr);
     assert.equal(fs.existsSync(path.join(fakeHome, '.agents/skills/github-pr-review')), false);
     assert.equal(fs.existsSync(path.join(fakeHome, '.codex/agents/security-reviewer.toml')), false);
+
+    // Comma-separated editor/CLI targets (global + project scope)
+    const multi = await execCommand(INSTALL_SH, [
+      '--target',
+      'gemini-cli,cursor,copilot,windsurf,opencode',
+      '--home',
+      fakeHome,
+    ]);
+    assert.equal(multi.code, 0, multi.stderr);
+    assert.ok(fs.existsSync(path.join(fakeHome, '.gemini/skills/github-pr-review/SKILL.md')));
+    assert.ok(fs.existsSync(path.join(fakeHome, '.cursor/skills/github-pr-review/SKILL.md')));
+    assert.ok(fs.existsSync(path.join(fakeHome, '.copilot/skills/github-pr-review/SKILL.md')));
+    assert.ok(
+      fs.existsSync(path.join(fakeHome, '.codeium/windsurf/skills/github-pr-review/SKILL.md')),
+    );
+    assert.ok(
+      fs.existsSync(path.join(fakeHome, '.config/opencode/skills/github-pr-review/SKILL.md')),
+    );
+
+    const fakeRepo = path.join(fakeHome, 'sample-repo');
+    const proj = await execCommand(INSTALL_SH, [
+      '--target',
+      'copilot,cursor',
+      '--scope',
+      'project',
+      '--dir',
+      fakeRepo,
+      '--mode',
+      'copy',
+    ]);
+    assert.equal(proj.code, 0, proj.stderr);
+    assert.ok(fs.existsSync(path.join(fakeRepo, '.github/skills/github-pr-review/SKILL.md')));
+    assert.ok(fs.existsSync(path.join(fakeRepo, '.cursor/skills/local-review/SKILL.md')));
   } finally {
     fs.rmSync(fakeHome, { recursive: true, force: true });
   }

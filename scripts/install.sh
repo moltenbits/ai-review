@@ -5,7 +5,10 @@
 #   ./scripts/install.sh [options]
 #
 # Options:
-#   --target <name>       antigravity | codex | agents | claude | all (default: agents)
+#   --target <names>      Comma-separated target(s):
+#                         agents | antigravity | gemini-cli | codex | claude |
+#                         cursor | copilot | windsurf | opencode | all
+#                         (default: agents)
 #   --scope <scope>       global | project (default: global)
 #   --dir <path>          Project root when --scope project (default: current directory)
 #   --mode <mode>         symlink | copy (default: symlink)
@@ -34,7 +37,17 @@ usage() {
 Usage: $0 [options]
 
 Options:
-  --target <name>       antigravity | codex | agents | claude | all (default: agents)
+  --target <names>      Comma-separated target(s) (default: agents):
+                          agents      Shared .agents/skills (~/.agents/skills)
+                          antigravity Google Antigravity (~/.gemini/config/skills | .agents/skills)
+                          gemini-cli  Google Gemini CLI (~/.gemini/skills | .gemini/skills)
+                          codex       OpenAI Codex (~/.agents/skills | .agents/skills)
+                          claude      Claude Code (~/.claude/skills | .claude/skills)
+                          cursor      Cursor (~/.cursor/skills | .cursor/skills)
+                          copilot     GitHub Copilot (~/.copilot/skills | .github/skills)
+                          windsurf    Windsurf (~/.codeium/windsurf/skills | .windsurf/skills)
+                          opencode    OpenCode (~/.config/opencode/skills | .opencode/skills)
+                          all         agents + antigravity + claude
   --scope <scope>       global | project (default: global)
   --dir <path>          Target project directory for --scope project (default: pwd)
   --mode <mode>         symlink | copy (default: symlink)
@@ -44,17 +57,14 @@ Options:
   -h, --help            Show this help
 
 Examples:
-  # Install globally for both Antigravity & Codex (.agents/skills + ~/.gemini/config/skills)
+  # Install globally for Antigravity, Codex, and Claude Code
   $0 --target all --with-codex-agents
 
-  # Install into the current repository (.agents/skills/) for team sharing
-  $0 --target agents --scope project --mode copy
+  # Install globally for specific tools (comma-separated)
+  $0 --target antigravity,codex,cursor,copilot --with-codex-agents
 
-  # Install globally for Antigravity (Gemini 4 Neon)
-  $0 --target antigravity
-
-  # Install globally for OpenAI Codex (GPT-6.3 Astra) with named subagents
-  $0 --target codex --with-codex-agents
+  # Install into a project's shared .agents/skills/ directory
+  $0 --target agents --scope project --dir /path/to/repo --mode copy
 EOF
 }
 
@@ -116,7 +126,11 @@ case "$MODE" in
 esac
 
 SKILL_DESTS=()
-CODEX_AGENT_DEST=""
+if [ "$SCOPE" = "global" ]; then
+  CODEX_AGENT_DEST="$USER_HOME/.codex/agents"
+else
+  CODEX_AGENT_DEST="$PROJECT_DIR/.codex/agents"
+fi
 
 add_dest_unique() {
   local dir="$1"
@@ -128,52 +142,55 @@ add_dest_unique() {
   SKILL_DESTS+=("$dir")
 }
 
-resolve_targets() {
+resolve_single_target() {
   local t="$1"
   if [ "$SCOPE" = "global" ]; then
     case "$t" in
-      antigravity)
-        add_dest_unique "$USER_HOME/.gemini/config/skills"
-        ;;
-      codex|agents)
-        add_dest_unique "$USER_HOME/.agents/skills"
-        ;;
-      claude)
-        add_dest_unique "$USER_HOME/.claude/skills"
-        ;;
+      antigravity) add_dest_unique "$USER_HOME/.gemini/config/skills" ;;
+      gemini-cli)  add_dest_unique "$USER_HOME/.gemini/skills" ;;
+      codex|agents) add_dest_unique "$USER_HOME/.agents/skills" ;;
+      claude)      add_dest_unique "$USER_HOME/.claude/skills" ;;
+      cursor)      add_dest_unique "$USER_HOME/.cursor/skills" ;;
+      copilot)     add_dest_unique "$USER_HOME/.copilot/skills" ;;
+      windsurf)    add_dest_unique "$USER_HOME/.codeium/windsurf/skills" ;;
+      opencode)    add_dest_unique "$USER_HOME/.config/opencode/skills" ;;
       all)
         add_dest_unique "$USER_HOME/.agents/skills"
         add_dest_unique "$USER_HOME/.gemini/config/skills"
         add_dest_unique "$USER_HOME/.claude/skills"
         ;;
       *)
-        echo "Error: Unknown target '$t' (expected antigravity, codex, agents, claude, or all)" >&2
+        echo "Error: Unknown target '$t' (expected agents, antigravity, gemini-cli, codex, claude, cursor, copilot, windsurf, opencode, or all)" >&2
         exit 1
         ;;
     esac
-    CODEX_AGENT_DEST="$USER_HOME/.codex/agents"
   else
     case "$t" in
-      antigravity|codex|agents)
-        add_dest_unique "$PROJECT_DIR/.agents/skills"
-        ;;
-      claude)
-        add_dest_unique "$PROJECT_DIR/.claude/skills"
-        ;;
+      antigravity|codex|agents) add_dest_unique "$PROJECT_DIR/.agents/skills" ;;
+      gemini-cli)  add_dest_unique "$PROJECT_DIR/.gemini/skills" ;;
+      claude)      add_dest_unique "$PROJECT_DIR/.claude/skills" ;;
+      cursor)      add_dest_unique "$PROJECT_DIR/.cursor/skills" ;;
+      copilot)     add_dest_unique "$PROJECT_DIR/.github/skills" ;;
+      windsurf)    add_dest_unique "$PROJECT_DIR/.windsurf/skills" ;;
+      opencode)    add_dest_unique "$PROJECT_DIR/.opencode/skills" ;;
       all)
         add_dest_unique "$PROJECT_DIR/.agents/skills"
         add_dest_unique "$PROJECT_DIR/.claude/skills"
         ;;
       *)
-        echo "Error: Unknown target '$t' (expected antigravity, codex, agents, claude, or all)" >&2
+        echo "Error: Unknown target '$t' (expected agents, antigravity, gemini-cli, codex, claude, cursor, copilot, windsurf, opencode, or all)" >&2
         exit 1
         ;;
     esac
-    CODEX_AGENT_DEST="$PROJECT_DIR/.codex/agents"
   fi
 }
 
-resolve_targets "$TARGET"
+IFS=',' read -ra TARGET_LIST <<< "$TARGET"
+for item in "${TARGET_LIST[@]}"; do
+  trimmed="${item#"${item%%[![:space:]]*}"}"
+  trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+  [ -n "$trimmed" ] && resolve_single_target "$trimmed"
+done
 
 install_entry() {
   local src="$1"
