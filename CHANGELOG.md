@@ -242,6 +242,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Documentation emphasis** - JSON payload approach now documented as PRIMARY method
 - **Error messages** - More detailed error messages for position validation failures
 
+## [3.0.0] - 2026-12-21
+
+### Breaking Changes
+- **Removed Claude Code plugin marketplace packaging** (`.claude-plugin/marketplace.json`, `.claude/CLAUDE.md`, top-level `github-pr-review/` and `local-review/` plugin folders) in favor of the open **Agent Skills (`agentskills.io`)** layout under `skills/` and a root `AGENTS.md`.
+- **Removed deprecated `position`-based helper scripts** (`calculate-position.sh`, `validate-position.sh`, `list-positions.sh`, legacy `hooks/pre-commit`) and the non-functional `multi-agent-review.sh` placeholder stub.
+
+### Added
+- **Canonical model-agnostic `core/` source of truth**: merged reviewer rubrics (`core/reviewers/*.md`), shared P0–P3 / >=80% confidence rubric (`core/rubric.md`), universal strict JSON schema (`core/schemas/reviewer-output.schema.json`), and `line`/`side` GitHub API docs/template.
+- **Portable Agent Skills (`skills/github-pr-review`, `skills/local-review`)** compatible with Google Antigravity (Gemini 4 Neon), OpenAI Codex (GPT-6.3 Astra), Claude Code, and `npx skills add`.
+- **Google Antigravity plugin bundle (`plugins/ai-review/`)** validated with `agy plugin validate --strict plugins/ai-review`.
+- **Generated OpenAI Codex read-only subagent adapters** (`adapters/codex/agents/*.toml`) synced from `core/` via `scripts/sync.mjs`.
+- **Zero-dependency headless CLI & CI runner (`bin/ai-review.mjs`, `src/`)** supporting `pr`, `local`, `validate`, and `providers` commands across pluggable API and CLI backends (`gemini` / `gemini-4-neon`, `openai` / `gpt-6.3-astra`, `openai-compat`, `anthropic`, `agy`, `codex`, `claude`).
+- **CI/CD support**: `--publish`, `--fail-on <P0|P1|P2|P3>`, `--github-step-summary`, and ready-to-use GitHub Actions workflow at `examples/github-actions/ai-review.yml`.
+- **Mode-aware scope enforcement (Change-Focused vs. Codebase Audit)**:
+  - PR reviews and local diff reviews now fetch PR title/description (or branch commits), treat full source files as read-only context, enforce the Revert Test (`change_relation` schema field), suppress `P3` nitpicks by default (opt-in `--include-p3`), and deterministically drop pre-existing or untouched-line findings unless they are `P0`/`P1` causal regressions (`broken_by_diff`).
+  - Full codebase audits (`local-review --all [path]`) explicitly remain broad, including pre-existing tech debt and `P3` improvements.
+- **Cross-harness installer (`scripts/install.sh`)** and automated `node:test` test suite (`tests/`).
+
+### Fixed
+- Rewrote `validate-review.sh` to validate `line`/`side`/`start_line`/`start_side` directly against parsed unified diff hunks and reject deprecated `position`.
+- Fixed `post-review.sh` displaying `null` for line numbers (previously read `.position` instead of `.line`) and added `--event` opt-in for CI while keeping `PENDING` draft reviews enforced by default.
+- Eliminated hardcoded `~/.claude/skills/...` paths, `model: sonnet` pinning, and Claude-specific tool names from reviewer definitions and skills.
+
 ## [Unreleased]
 
 ### Planned
@@ -266,32 +289,20 @@ When making changes to the skill:
    - `Security` - Security fixes
 
 3. **When releasing a new version:**
-   - Move [Unreleased] items to a new version section
-   - Update version in `.claude-plugin/marketplace.json`
-   - Create git tag: `git tag -a v1.0.0 -m "Release v1.0.0"`
+   - Move `[Unreleased]` items to a new version section
+   - Update versions in `package.json`, `plugins/ai-review/plugin.json`, and `skills/*/SKILL.md`
+   - Create git tag: `git tag -a v3.0.0 -m "Release v3.0.0"`
    - Push tags: `git push --tags`
 
 4. **Version numbering (SemVer):**
-   - **MAJOR** (2.0.0) - Breaking changes (skill behavior significantly different)
-   - **MINOR** (1.1.0) - New features, backwards compatible
-   - **PATCH** (1.0.1) - Bug fixes, backwards compatible
+   - **MAJOR** (3.0.0) - Breaking changes (workflow or CLI behavior significantly different)
+   - **MINOR** (3.1.0) - New features, backwards compatible
+   - **PATCH** (3.0.1) - Bug fixes, backwards compatible
 
 ### Example Update
 
 ```markdown
 ## [Unreleased]
-
-### Added
-- Support for draft PR reviews
-
-### Fixed
-- Incorrect line number formatting in suggestions
-
----
-
-## When ready to release v1.1.0:
-
-## [1.1.0] - 2025-12-05
 
 ### Added
 - Support for draft PR reviews

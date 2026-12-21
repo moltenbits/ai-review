@@ -1,8 +1,9 @@
-# Claude Code settings (local only)
+# Local settings
 .claude/settings.local.json
 
-# Keep CLAUDE.md for project instructions
-!.claude/CLAUDE.md
+# Node / test outputs
+node_modules/
+coverage/
 
 # macOS
 .DS_Store

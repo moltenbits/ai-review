@@ -1,212 +1,194 @@
-# Code Review Skills for Claude Code
+# AI Code Review — Model-Agnostic Skills & Headless CLI
 
 Based on [aidankinzett/claude-git-pr-skill#3](https://github.com/aidankinzett/claude-git-pr-skill/pull/3).
 
-Claude Code skills for consistent, professional code reviews — both GitHub PRs and local code — using 5 specialized agents with P0-P3 severity scoring.
+Model-agnostic, multi-agent code review workflows for **GitHub pull requests** and **local code changes** using **5 specialized reviewers** with consistent **P0–P3** severity scoring and an **80%+ confidence threshold**.
 
-## Skills
+Works in two ways from a single canonical source of truth (`core/`):
 
-### `/github-pr-review`
+1. **Portable Agent Skills (`skills/`)** — Follows the open [Agent Skills (`agentskills.io`)](https://agentskills.io) standard for **Google Antigravity (Gemini 4 Neon)**, **OpenAI Codex (GPT-6.3 Astra)**, Claude Code, and any `.agents/skills`-compatible harness.
+2. **Zero-Dependency Headless CLI & CI Runner (`ai-review`)** — Runs all 5 reviewers in parallel from your terminal or **GitHub Actions** against pluggable API or CLI backends (`gemini`, `openai`, `openai-compat`, `anthropic`, `agy`, `codex`, `claude`).
 
-Reviews a GitHub pull request and creates a **pending (draft) review**. The draft is only visible to the authenticated user until they submit it from the GitHub UI — no notifications are sent, and the user can edit comments and choose the final event type before publishing.
-
-```
-/github-pr-review [PR_NUMBER] [--offline]
-```
-
-- **`PR_NUMBER`** — the PR to review. If omitted, resolves from the current branch.
-- **`--offline`** — write review JSON and markdown files locally but don't post to GitHub. You can review the output and then publish later by re-running without `--offline`.
-
-### `/local-review`
-
-Reviews local code changes (diff from main branch) or the full codebase. Produces a structured markdown report at `/tmp/local-review.md`.
-
-```
-/local-review [path] [--all [path]]
-```
-
-- **No arguments** — review only code changed from the main branch.
-- **`path`** — scope the diff review to a file or glob (e.g. `src/auth.ts`, `src/**`).
-- **`--all`** — review all tracked files in the repository, not just the diff.
-- **`--all path`** — review all tracked files under a specific directory (e.g. `--all ./src/auth`).
-
-## What These Skills Do
-
-These skills teach Claude to:
-- **Always create pending (draft) reviews** — no notifications until you submit from the GitHub UI
-- **Batch all comments** into a single review instead of scattered individual comments
-- **Create code suggestions** using the ` ```suggestion ` syntax for one-click fixes
-- **Use correct `gh api` syntax** with JSON payloads and `--input` (not fragile `-f` array syntax)
-- **Review local code** before opening a PR, with the same rigor as a PR review
-
-## Usage
-
-```
-You: "Review PR #123"
-Claude: *Launches 5 agents, creates pending review with batched comments and suggestions*
-
-You: "/local-review"
-Claude: *Reviews branch diff, writes structured report to /tmp/local-review.md*
-
-You: "/local-review --all ./src/auth"
-Claude: *Reviews all tracked files under src/auth*
-```
-
-## What Makes These Skills Different
-
-**Without these skills**, Claude might:
-- Post comments immediately without batching them
-- Skip pending reviews under time pressure
-- Use incorrect `gh api` syntax that breaks markdown rendering
-- Miss issues that a specialized reviewer (security, performance, etc.) would catch
-
-**With these skills**, Claude will:
-- Always create pending reviews first — you control when they're published
-- Batch all comments together in one coherent review
-- Use code suggestions with ` ```suggestion ` blocks for one-click fixes
-- Run 5 specialized agents in parallel for comprehensive coverage
-- Use correct JSON payload syntax that preserves markdown formatting
+---
 
 ## How It Works
 
-Both skills launch 5 specialized review agents in parallel:
+Every review dispatches **5 specialized reviewers in parallel**:
 
-| Agent | Focus Area |
-|-------|-----------|
-| **SOLID + Architecture** | SRP violations, god classes, coupling |
-| **Security** | Injection, auth issues, hardcoded secrets, data exposure |
-| **Performance** | N+1 queries, inefficient algorithms, missing caching |
-| **Error Handling** | Swallowed exceptions, missing boundaries, async issues |
-| **Boundary Conditions** | Null dereference, empty collections, off-by-one |
+| Reviewer | Focus Area |
+|----------|------------|
+| **SOLID & Architecture** (`solid`) | SRP/OCP/LSP/ISP/DIP violations, coupling, god classes, duplication |
+| **Security** (`security`) | OWASP Top 10, SQL/command/XSS/NoSQL injection, auth/IDOR, secrets, SSRF, crypto |
+| **Performance** (`performance`) | N+1 queries, missing indexes, O(n²) hotspots, memory leaks, blocking I/O |
+| **Error Handling** (`error-handling`) | Swallowed exceptions, unhandled promises, leaked resources, missing transactions |
+| **Boundary Conditions** (`boundary`) | Null dereference, falsy bugs, empty collections, off-by-one, numeric/timezone limits |
 
-Findings are scored P0-P3 with a confidence threshold of 80%+:
+### Severity, Confidence & Review Modes
 
-| Level | Name | Meaning |
-|-------|------|---------|
-| **P0** | Critical | Must fix — security vulnerability, data loss, crash |
-| **P1** | High | Should fix — correctness issue, significant problem |
-| **P2** | Medium | Consider fixing — code smell, minor performance issue |
-| **P3** | Low | Optional improvement — style, naming, clarity |
+Only findings with **confidence >= 80%** are emitted, scored **P0–P3**, with strict scope differentiation between **Change-Focused** reviews and **Codebase Audits**:
 
-## Installation
+- **Change-Focused Mode** (`github-pr-review` and default `local-review` diff mode): Reads full files strictly as read-only context and enforces the **Revert Test**—drops pre-existing issues, suppresses `P3` nitpicks by default (opt in via `--include-p3`), uses PR title/description or branch commits as intended-outcome context, and only reports defects introduced on changed lines or `P0`/`P1` causal regressions newly broken by the diff.
+- **Codebase Audit Mode** (`local-review --all [path]`): Broadly audits all tracked files in scope—pre-existing bugs, architectural/SOLID debt, and `P3` optional improvements ARE included.
 
-### Plugin Marketplace (Recommended)
+| Level | Name | Meaning | Suggested PR Event | Default Modes |
+|-------|------|---------|--------------------|---------------|
+| **P0** | Critical | Must fix — security vulnerability, data loss/corruption, crash | `REQUEST_CHANGES` | Change-Focused & Audit |
+| **P1** | High | Should fix — correctness bug, major performance/error-handling flaw | `REQUEST_CHANGES` | Change-Focused & Audit |
+| **P2** | Medium | Consider fixing or track as follow-up | `COMMENT` | Change-Focused & Audit |
+| **P3** | Low | Optional improvement / minor polish | `APPROVE` | **Audit (`--all`) only** *(or `--include-p3`)* |
 
-Install directly from the marketplace using Claude Code:
+### GitHub PR Safety Guarantees
 
-```bash
-# Add this marketplace
-/plugin marketplace add moltenbits/claude-review
+- **Private PENDING (draft) reviews by default** — omits `event` in JSON payloads so no notifications are sent until you inspect, edit, and submit in the GitHub UI.
+- **Deterministic `line`/`side` diff validation** — validates every inline comment against parsed unified diff hunks (never uses deprecated `position`). Out-of-hunk findings are automatically placed in the top-level review body instead of failing with HTTP 422.
+- **JSON payloads via `gh api --input`** — preserves Markdown formatting and one-click GitHub ` ```suggestion ` blocks.
+- **Explicit CI publishing (`--publish COMMENT`)** — optional opt-in for GitHub Actions, where bot-owned `PENDING` reviews would otherwise be invisible to humans.
 
-# Install the plugins
-/plugin install github-pr-review
-/plugin install local-review
+---
 
-# Verify installation
-/plugin list
-```
+## Option 1: Interactive Agent Skills
 
-**For team-wide installation**, add to `.claude/settings.json`:
-
-```json
-{
-  "extraKnownMarketplaces": [
-    {
-      "name": "claude-review",
-      "source": {
-        "source": "github",
-        "repo": "moltenbits/claude-review"
-      }
-    }
-  ],
-  "plugins": {
-    "github-pr-review": {
-      "enabled": true
-    },
-    "local-review": {
-      "enabled": true
-    }
-  }
-}
-```
-
-### Manual Copy
-
-Copy the skills directly to your skills directory:
+### Universal Install (`npx skills`)
 
 ```bash
-# github-pr-review (all projects)
-cp -r github-pr-review/skills/github-pr-review ~/.claude/skills/
-
-# local-review (all projects)
-cp -r local-review/skills/local-review ~/.claude/skills/
-
-# Or project-specific
-cp -r github-pr-review/skills/github-pr-review .claude/skills/
-cp -r local-review/skills/local-review .claude/skills/
+npx skills add moltenbits/claude-review
 ```
 
-For `github-pr-review`, also copy the supporting directories:
+### Google Antigravity (Gemini 4 Neon)
+
+Install as a native Antigravity plugin (registers both `github-pr-review` and `local-review`):
 
 ```bash
-cp -r github-pr-review/agents ~/.claude/skills/github-pr-review/
-cp -r github-pr-review/commands ~/.claude/skills/github-pr-review/
-cp -r github-pr-review/references ~/.claude/skills/github-pr-review/
-cp -r github-pr-review/templates ~/.claude/skills/github-pr-review/
+agy plugin install https://github.com/moltenbits/claude-review/tree/main/plugins/ai-review
+# Or from a local clone:
+agy plugin install ./plugins/ai-review
 ```
 
-## Prerequisites
+Or install skills directly with the bundled installer:
 
-- Claude Code
-- GitHub CLI (`gh`) installed and authenticated (for `github-pr-review`)
+```bash
+./scripts/install.sh --target antigravity          # Global (~/.gemini/config/skills)
+./scripts/install.sh --target agents --scope project --dir /path/to/repo
+```
+
+### OpenAI Codex (GPT-6.3 Astra)
+
+```bash
+# Install skills to ~/.agents/skills AND optional read-only subagents to ~/.codex/agents
+./scripts/install.sh --target codex --with-codex-agents
+
+# Or project-scoped (.agents/skills + .codex/agents)
+./scripts/install.sh --target codex --scope project --dir /path/to/repo --with-codex-agents
+```
+
+Invoke in Codex using `$github-pr-review` / `$local-review` (or natural language like *"Review PR #123"*).
+
+### Install Everywhere at Once
+
+```bash
+./scripts/install.sh --target all --with-codex-agents
+```
+
+### Interactive Usage
+
+- **PR review**: `/github-pr-review [PR_NUMBER] [--offline]` (or `$github-pr-review` in Codex)
+- **Local review**: `/local-review [path] [--all [path]] [--base <branch>]` (or `$local-review` in Codex)
+
+---
+
+## Option 2: Headless CLI & CI Automation
+
+Requires **Node.js >= 20** (zero `npm install` needed), `git`, and `gh` (for PR reviews).
+
+### Check Available Providers
+
+```bash
+node bin/ai-review.mjs providers
+```
+
+| Provider | Type | Default Model | Auth / Requirement |
+|----------|------|---------------|--------------------|
+| `gemini` | REST API | `gemini-4-neon` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| `openai` | Responses API | `gpt-6.3-astra` | `OPENAI_API_KEY` |
+| `openai-compat` | Chat Completions | `gpt-6.3-astra` | `OPENAI_BASE_URL` (+ optional `OPENAI_API_KEY`) |
+| `anthropic` | Messages API | `claude-sonnet-4-6` | `ANTHROPIC_API_KEY` |
+| `agy` | Local CLI | `gemini-4-neon-high` | Logged-in `agy` CLI |
+| `codex` | Local CLI | `gpt-6.3-astra` | Logged-in `codex` CLI |
+| `claude` | Local CLI | `sonnet` | Logged-in `claude` CLI |
+
+### Examples
+
+```bash
+# Review current branch's PR with Google Gemini 4 Neon API (creates PENDING draft)
+GEMINI_API_KEY=... node bin/ai-review.mjs pr --provider gemini --model gemini-4-neon
+
+# Review PR #123 offline with OpenAI GPT-6.3 Astra API
+OPENAI_API_KEY=... node bin/ai-review.mjs pr 123 --provider openai --model gpt-6.3-astra --offline
+
+# Review PR #123 using your local Antigravity CLI login (no API key needed)
+node bin/ai-review.mjs pr 123 --provider agy --model gemini-4-neon-xhigh
+
+# Review PR #123 using your local Codex CLI login (no API key needed)
+node bin/ai-review.mjs pr 123 --provider codex --model gpt-6.3-astra
+
+# Review local branch changes (or full directory with --all)
+node bin/ai-review.mjs local --provider gemini
+node bin/ai-review.mjs local ./src/auth --all --provider openai
+
+# Use any OpenAI-compatible endpoint (OpenRouter, Ollama, LiteLLM, vLLM)
+OPENAI_BASE_URL=http://localhost:11434/v1 node bin/ai-review.mjs local \
+  --provider openai-compat --model qwen2.5-coder:32b
+
+# Validate any PR review JSON payload against diff hunks
+node bin/ai-review.mjs validate 123 /tmp/pr-review-123.json
+```
+
+### GitHub Actions CI
+
+Copy [examples/github-actions/ai-review.yml](examples/github-actions/ai-review.yml) into `.github/workflows/ai-review.yml` in your repository and set `GEMINI_API_KEY` or `OPENAI_API_KEY` in Actions secrets.
+
+Useful CI flags:
+- `--publish COMMENT` (or `APPROVE`, `REQUEST_CHANGES`, `AUTO`) — publishes the review immediately so humans can see bot comments.
+- `--github-step-summary` — appends the consolidated Markdown report to `$GITHUB_STEP_SUMMARY`.
+- `--fail-on P0` (or `P1`) — exits with code `2` if findings meet or exceed the severity threshold.
+
+---
 
 ## Repository Structure
 
+```text
+AGENTS.md                               # Universal agent instructions for this repo
+package.json                            # Zero-dependency Node >=20 CLI package
+bin/ai-review.mjs                       # Headless multi-agent CLI entrypoint
+core/                                   # Single source of truth (model- & harness-neutral)
+  rubric.md                             # Shared P0-P3 severity & >=80% confidence rubric
+  reviewers/                            # 5 specialized reviewer rubrics
+  schemas/reviewer-output.schema.json   # Strict JSON schema shared across all providers
+  references/github-api.md              # GitHub PR review API & line/side reference
+  assets/review-template.json           # Line/side review JSON template
+  scripts/                              # validate-review.sh & post-review.sh
+skills/                                 # Portable Agent Skills (agentskills.io standard)
+  github-pr-review/                     # Self-contained PR review skill
+  local-review/                         # Self-contained local review skill
+plugins/
+  ai-review/                            # Strict-validated Google Antigravity plugin bundle
+adapters/
+  codex/agents/*.toml                   # Generated read-only Codex custom subagents
+src/                                    # CLI implementation (diff parser, consolidator, providers)
+scripts/
+  sync.mjs                              # Syncs core/ -> skills/, plugins/, and adapters/
+  install.sh                            # One-command installer for Antigravity, Codex, Claude
+examples/github-actions/ai-review.yml   # Drop-in CI workflow
+tests/                                  # Built-in node:test suite
 ```
-.claude-plugin/
-  marketplace.json          # Plugin marketplace definition
-github-pr-review/           # PR review plugin
-  skills/
-    github-pr-review/
-      SKILL.md              # PR review skill definition
-  agents/                   # 5 specialized reviewer agents
-  commands/                 # Helper scripts (post-review, validation, etc.)
-  references/               # Review checklists per agent
-  templates/                # JSON payload templates
-local-review/               # Local review plugin
-  skills/
-    local-review/
-      SKILL.md              # Local review skill definition
-CHANGELOG.md                # Version history and changes
-```
 
-## PR Review Workflow
+## Development & Testing
 
-The `github-pr-review` skill enforces this workflow:
-
-### 1. Analyze
-Claude fetches the PR diff and launches 5 specialized agents in parallel.
-
-### 2. Consolidate
-Agent findings are merged by severity, deduplicated, and written to:
-- `/tmp/pr-review-<PR_NUMBER>.json` — API payload
-- `/tmp/pr-review-<PR_NUMBER>.md` — human-readable summary
-
-### 3. Post (or save offline)
-- **Default:** Posts as a pending (draft) review via `gh api`. The review is only visible to you until you submit it from the GitHub UI.
-- **`--offline`:** Writes files only. Review later with `/github-pr-review <PR_NUMBER>` to post.
-
-## Development
-
-To test changes locally:
+Edit canonical rubrics/scripts under `core/`, then sync and test:
 
 ```bash
-# Symlink for testing
-ln -s $(pwd)/github-pr-review/skills/github-pr-review ~/.claude/skills/github-pr-review
-ln -s $(pwd)/local-review/skills/local-review ~/.claude/skills/local-review
-
-# Or use the plugin marketplace locally
-/plugin marketplace add file://$(pwd)
-/plugin install github-pr-review
-/plugin install local-review
+npm run sync            # Regenerate self-contained skills/, plugins/, & adapters/ from core/
+npm run sync:check      # Verify no drift between core/ and synced artifacts
+npm test                # Run full automated test suite
+agy plugin validate --strict plugins/ai-review  # Validate Antigravity plugin bundle
 ```

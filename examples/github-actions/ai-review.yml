@@ -1,0 +1,80 @@
+# Example GitHub Actions workflow for automated multi-agent PR reviews.
+#
+# Copy this file to `.github/workflows/ai-review.yml` in your target repository
+# and configure either GEMINI_API_KEY (for Gemini 4 Neon) or OPENAI_API_KEY
+# (for GPT-6.3 Astra) in Repository Settings -> Secrets and variables -> Actions.
+#
+# Note: Uses `pull_request` (not `pull_request_target`) so secrets are not
+# exposed to untrusted fork PRs. Uses `--publish COMMENT` because GitHub
+# PENDING draft reviews created by github-actions[bot] are private to the bot
+# and invisible to human reviewers.
+
+name: AI Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to review"
+        required: true
+        type: string
+      provider:
+        description: "AI provider (gemini | openai | anthropic)"
+        required: false
+        default: "gemini"
+        type: choice
+        options:
+          - gemini
+          - openai
+          - anthropic
+      model:
+        description: "Optional model override (e.g. gemini-4-neon, gpt-6.3-astra)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number || inputs.pr_number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout ai-review tooling
+        uses: actions/checkout@v4
+        with:
+          repository: moltenbits/claude-review
+          path: .ai-review-tool
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run multi-agent PR review
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AI_REVIEW_PROVIDER: ${{ inputs.provider || vars.AI_REVIEW_PROVIDER || 'gemini' }}
+          AI_REVIEW_MODEL: ${{ inputs.model || vars.AI_REVIEW_MODEL || '' }}
+        run: |
+          PR_NUM="${{ inputs.pr_number || github.event.pull_request.number }}"
+          node .ai-review-tool/bin/ai-review.mjs pr "$PR_NUM" \
+            --publish COMMENT \
+            --github-step-summary \
+            --fail-on P0

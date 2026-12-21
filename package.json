@@ -1,0 +1,40 @@
+{
+  "name": "@moltenbits/ai-review",
+  "version": "3.0.0",
+  "description": "Model-agnostic multi-agent code review skills and headless CLI/CI runner for Gemini 4 Neon, GPT-6.3 Astra, Claude, and OpenAI-compatible models.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "ai-review": "./bin/ai-review.mjs"
+  },
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "sync:check": "node scripts/sync.mjs --check",
+    "test": "node --test tests/*.test.mjs",
+    "review": "node bin/ai-review.mjs"
+  },
+  "keywords": [
+    "code-review",
+    "ai-review",
+    "agent-skills",
+    "github-pr-review",
+    "gemini",
+    "openai",
+    "codex",
+    "antigravity",
+    "ci"
+  ],
+  "files": [
+    "bin/",
+    "core/",
+    "skills/",
+    "plugins/",
+    "src/",
+    "adapters/",
+    "scripts/",
+    "AGENTS.md",
+    "README.md"
+  ]
+}
