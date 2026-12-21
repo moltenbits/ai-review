@@ -56,7 +56,7 @@ jobs:
       - name: Checkout ai-review tooling
         uses: actions/checkout@v4
         with:
-          repository: moltenbits/claude-review
+          repository: moltenbits/ai-review
           path: .ai-review-tool
 
       - name: Setup Node.js

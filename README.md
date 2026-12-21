@@ -2,51 +2,32 @@
 
 Based on [aidankinzett/claude-git-pr-skill#3](https://github.com/aidankinzett/claude-git-pr-skill/pull/3).
 
-Model-agnostic, multi-agent code review workflows for **GitHub pull requests** and **local code changes** using **5 specialized reviewers** with consistent **P0–P3** severity scoring and an **80%+ confidence threshold**.
+Model-agnostic, multi-agent code review workflows for **GitHub pull requests** and **local code changes** using **5 specialized reviewers** with consistent **P0–P3** severity scoring and an **80%+ confidence threshold**. Ships as both portable **Agent Skills (`skills/`)** and a zero-dependency **headless CLI / CI runner (`ai-review`)**.
 
-Works in two ways from a single canonical source of truth (`core/`):
+## Table of Contents
 
-1. **Portable Agent Skills (`skills/`)** — Follows the open [Agent Skills (`agentskills.io`)](https://agentskills.io) standard for **Google Antigravity (Gemini 4 Neon)**, **OpenAI Codex (GPT-6.3 Astra)**, Claude Code, and any `.agents/skills`-compatible harness.
-2. **Zero-Dependency Headless CLI & CI Runner (`ai-review`)** — Runs all 5 reviewers in parallel from your terminal or **GitHub Actions** against pluggable API or CLI backends (`gemini`, `openai`, `openai-compat`, `anthropic`, `agy`, `codex`, `claude`).
-
----
-
-## How It Works
-
-Every review dispatches **5 specialized reviewers in parallel**:
-
-| Reviewer | Focus Area |
-|----------|------------|
-| **SOLID & Architecture** (`solid`) | SRP/OCP/LSP/ISP/DIP violations, coupling, god classes, duplication |
-| **Security** (`security`) | OWASP Top 10, SQL/command/XSS/NoSQL injection, auth/IDOR, secrets, SSRF, crypto |
-| **Performance** (`performance`) | N+1 queries, missing indexes, O(n²) hotspots, memory leaks, blocking I/O |
-| **Error Handling** (`error-handling`) | Swallowed exceptions, unhandled promises, leaked resources, missing transactions |
-| **Boundary Conditions** (`boundary`) | Null dereference, falsy bugs, empty collections, off-by-one, numeric/timezone limits |
-
-### Severity, Confidence & Review Modes
-
-Only findings with **confidence >= 80%** are emitted, scored **P0–P3**, with strict scope differentiation between **Change-Focused** reviews and **Codebase Audits**:
-
-- **Change-Focused Mode** (`github-pr-review` and default `local-review` diff mode): Reads full files strictly as read-only context and enforces the **Revert Test**—drops pre-existing issues, suppresses `P3` nitpicks by default (opt in via `--include-p3`), uses PR title/description or branch commits as intended-outcome context, and only reports defects introduced on changed lines or `P0`/`P1` causal regressions newly broken by the diff.
-- **Codebase Audit Mode** (`local-review --all [path]`): Broadly audits all tracked files in scope—pre-existing bugs, architectural/SOLID debt, and `P3` optional improvements ARE included.
-
-| Level | Name | Meaning | Suggested PR Event | Default Modes |
-|-------|------|---------|--------------------|---------------|
-| **P0** | Critical | Must fix — security vulnerability, data loss/corruption, crash | `REQUEST_CHANGES` | Change-Focused & Audit |
-| **P1** | High | Should fix — correctness bug, major performance/error-handling flaw | `REQUEST_CHANGES` | Change-Focused & Audit |
-| **P2** | Medium | Consider fixing or track as follow-up | `COMMENT` | Change-Focused & Audit |
-| **P3** | Low | Optional improvement / minor polish | `APPROVE` | **Audit (`--all`) only** *(or `--include-p3`)* |
-
-### GitHub PR Safety Guarantees
-
-- **Private PENDING (draft) reviews by default** — omits `event` in JSON payloads so no notifications are sent until you inspect, edit, and submit in the GitHub UI.
-- **Deterministic `line`/`side` diff validation** — validates every inline comment against parsed unified diff hunks (never uses deprecated `position`). Out-of-hunk findings are automatically placed in the top-level review body instead of failing with HTTP 422.
-- **JSON payloads via `gh api --input`** — preserves Markdown formatting and one-click GitHub ` ```suggestion ` blocks.
-- **Explicit CI publishing (`--publish COMMENT`)** — optional opt-in for GitHub Actions, where bot-owned `PENDING` reviews would otherwise be invisible to humans.
+- [Installation](#installation)
+  - [Quick Reference by Harness](#quick-reference-by-harness)
+  - [Universal Install (`npx skills`)](#universal-install-npx-skills)
+  - [Google Antigravity (Gemini 4 Neon)](#google-antigravity-gemini-4-neon)
+  - [Google Gemini CLI](#google-gemini-cli)
+  - [OpenAI Codex (GPT-6.3 Astra)](#openai-codex-gpt-63-astra)
+  - [Claude Code](#claude-code)
+  - [Cursor, GitHub Copilot, Windsurf, and OpenCode](#cursor-github-copilot-windsurf-and-opencode)
+  - [Interactive Usage](#interactive-usage)
+- [Headless CLI and CI Automation](#headless-cli-and-ci-automation)
+  - [Supported Providers](#supported-providers)
+  - [CLI Examples](#cli-examples)
+  - [GitHub Actions CI](#github-actions-ci)
+- [How It Works](#how-it-works)
+  - [Severity, Confidence, and Review Modes](#severity-confidence-and-review-modes)
+  - [GitHub PR Safety Guarantees](#github-pr-safety-guarantees)
+- [Repository Structure](#repository-structure)
+- [Development and Testing](#development-and-testing)
 
 ---
 
-## Option 1: Interactive Agent Skills
+## Installation
 
 The `skills/` directory follows the open [Agent Skills (`agentskills.io`)](https://agentskills.io) format, so the same skills work across every major AI coding harness.
 
@@ -54,7 +35,7 @@ The `skills/` directory follows the open [Agent Skills (`agentskills.io`)](https
 
 | Harness / Editor | Global Skills Path | Project Skills Path | Install Command |
 |------------------|--------------------|---------------------|-----------------|
-| **Universal (`npx skills`)** | Auto-detected | Auto-detected | `npx skills add moltenbits/claude-review` |
+| **Universal (`npx skills`)** | Auto-detected | Auto-detected | `npx skills add moltenbits/ai-review` |
 | **Shared `.agents/skills`** | `~/.agents/skills/` | `.agents/skills/` | `./scripts/install.sh --target agents` |
 | **Google Antigravity** *(Gemini 4 Neon)* | `~/.gemini/config/plugins/` or `~/.gemini/config/skills/` | `.agents/skills/` | `agy plugin install ./plugins/ai-review` or `--target antigravity` |
 | **Google Gemini CLI** | `~/.gemini/skills/` | `.gemini/skills/` *(or `.agents/skills/`)* | `./scripts/install.sh --target gemini-cli` |
@@ -72,7 +53,7 @@ The `skills/` directory follows the open [Agent Skills (`agentskills.io`)](https
 Interactive installer supporting Antigravity, Codex, Claude Code, Gemini CLI, Cursor, Copilot, Windsurf, OpenCode, and more:
 
 ```bash
-npx skills add moltenbits/claude-review
+npx skills add moltenbits/ai-review
 ```
 
 ### Google Antigravity (Gemini 4 Neon)
@@ -80,7 +61,7 @@ npx skills add moltenbits/claude-review
 Install as a native Antigravity plugin (registers both `github-pr-review` and `local-review`):
 
 ```bash
-agy plugin install https://github.com/moltenbits/claude-review/tree/main/plugins/ai-review
+agy plugin install https://github.com/moltenbits/ai-review/tree/main/plugins/ai-review
 # Or from a local clone:
 agy plugin install ./plugins/ai-review
 ```
@@ -118,7 +99,7 @@ Invoke in Codex with `$github-pr-review` / `$local-review` (or natural language 
 ./scripts/install.sh --target claude --scope project --dir /path/to/repo # Project (.claude/skills)
 ```
 
-### Cursor, GitHub Copilot, Windsurf & OpenCode
+### Cursor, GitHub Copilot, Windsurf, and OpenCode
 
 ```bash
 # Pick any combination of targets (global by default; add --scope project --dir <repo> for team sharing)
@@ -144,7 +125,7 @@ Invoke in Codex with `$github-pr-review` / `$local-review` (or natural language 
 
 ---
 
-## Option 2: Headless CLI & CI Automation
+## Headless CLI and CI Automation
 
 Requires **Node.js >= 20** (zero `npm install` needed), `git`, and `gh` (for PR reviews).
 
@@ -154,7 +135,9 @@ Optional global command link (so you can run `ai-review` from any repo instead o
 npm link
 ```
 
-### Check Available Providers
+### Supported Providers
+
+Check detected API keys and local coding CLIs:
 
 ```bash
 node bin/ai-review.mjs providers
@@ -170,7 +153,7 @@ node bin/ai-review.mjs providers
 | `codex` | Local CLI | `gpt-6.3-astra` | Logged-in `codex` CLI |
 | `claude` | Local CLI | `sonnet` | Logged-in `claude` CLI |
 
-### Examples
+### CLI Examples
 
 ```bash
 # Google Gemini 4 Neon (REST API — creates PENDING draft)
@@ -210,6 +193,41 @@ Useful CI flags:
 
 ---
 
+## How It Works
+
+Every review dispatches **5 specialized reviewers in parallel**:
+
+| Reviewer | Focus Area |
+|----------|------------|
+| **SOLID & Architecture** (`solid`) | SRP/OCP/LSP/ISP/DIP violations, coupling, god classes, duplication |
+| **Security** (`security`) | OWASP Top 10, SQL/command/XSS/NoSQL injection, auth/IDOR, secrets, SSRF, crypto |
+| **Performance** (`performance`) | N+1 queries, missing indexes, O(n²) hotspots, memory leaks, blocking I/O |
+| **Error Handling** (`error-handling`) | Swallowed exceptions, unhandled promises, leaked resources, missing transactions |
+| **Boundary Conditions** (`boundary`) | Null dereference, falsy bugs, empty collections, off-by-one, numeric/timezone limits |
+
+### Severity, Confidence, and Review Modes
+
+Only findings with **confidence >= 80%** are emitted, scored **P0–P3**, with strict scope differentiation between **Change-Focused** reviews and **Codebase Audits**:
+
+- **Change-Focused Mode** (`github-pr-review` and default `local-review` diff mode): Reads full files strictly as read-only context and enforces the **Revert Test**—drops pre-existing issues, suppresses `P3` nitpicks by default (opt in via `--include-p3`), uses PR title/description or branch commits as intended-outcome context, and only reports defects introduced on changed lines or `P0`/`P1` causal regressions newly broken by the diff.
+- **Codebase Audit Mode** (`local-review --all [path]`): Broadly audits all tracked files in scope—pre-existing bugs, architectural/SOLID debt, and `P3` optional improvements ARE included.
+
+| Level | Name | Meaning | Suggested PR Event | Default Modes |
+|-------|------|---------|--------------------|---------------|
+| **P0** | Critical | Must fix — security vulnerability, data loss/corruption, crash | `REQUEST_CHANGES` | Change-Focused & Audit |
+| **P1** | High | Should fix — correctness bug, major performance/error-handling flaw | `REQUEST_CHANGES` | Change-Focused & Audit |
+| **P2** | Medium | Consider fixing or track as follow-up | `COMMENT` | Change-Focused & Audit |
+| **P3** | Low | Optional improvement / minor polish | `APPROVE` | **Audit (`--all`) only** *(or `--include-p3`)* |
+
+### GitHub PR Safety Guarantees
+
+- **Private PENDING (draft) reviews by default** — omits `event` in JSON payloads so no notifications are sent until you inspect, edit, and submit in the GitHub UI.
+- **Deterministic `line`/`side` diff validation** — validates every inline comment against parsed unified diff hunks (never uses deprecated `position`). Qualifying P0/P1 causal regressions outside diff hunks are placed in the top-level review body instead of failing with HTTP 422.
+- **JSON payloads via `gh api --input`** — preserves Markdown formatting and one-click GitHub ` ```suggestion ` blocks.
+- **Explicit CI publishing (`--publish COMMENT`)** — optional opt-in for GitHub Actions, where bot-owned `PENDING` reviews would otherwise be invisible to humans.
+
+---
+
 ## Repository Structure
 
 ```text
@@ -233,12 +251,12 @@ adapters/
 src/                                    # CLI implementation (diff parser, consolidator, providers)
 scripts/
   sync.mjs                              # Syncs core/ -> skills/, plugins/, and adapters/
-  install.sh                            # One-command installer for Antigravity, Codex, Claude
+  install.sh                            # One-command installer for Antigravity, Codex, Claude, etc.
 examples/github-actions/ai-review.yml   # Drop-in CI workflow
 tests/                                  # Built-in node:test suite
 ```
 
-## Development & Testing
+## Development and Testing
 
 Edit canonical rubrics/scripts under `core/`, then sync and test:
 
