@@ -1,0 +1,10 @@
+{
+  "name": "ai-review",
+  "version": "3.0.0",
+  "description": "Model-agnostic multi-agent code review skills (GitHub PRs and local code) with 5 specialized reviewers and P0-P3 severity scoring.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "MoltenBits"
+  },
+  "repository": "https://github.com/moltenbits/claude-review"
+}

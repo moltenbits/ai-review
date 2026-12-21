@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReviewerOutput",
+  "description": "Structured findings emitted by a single specialized code reviewer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reviewer", "summary", "findings"],
+  "properties": {
+    "reviewer": {
+      "type": "string",
+      "enum": ["solid", "security", "performance", "error-handling", "boundary"],
+      "description": "Identifier of the specialized reviewer."
+    },
+    "summary": {
+      "type": "string",
+      "description": "1-2 sentence overview of what this reviewer observed."
+    },
+    "findings": {
+      "type": "array",
+      "description": "Only include in-scope findings with confidence >= 80. Empty array is expected when no real defect exists.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "confidence",
+          "change_relation",
+          "category",
+          "path",
+          "line",
+          "start_line",
+          "side",
+          "title",
+          "description",
+          "suggestion"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": ["P0", "P1", "P2", "P3"]
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 80,
+            "maximum": 100
+          },
+          "change_relation": {
+            "type": "string",
+            "enum": ["introduced_in_diff", "broken_by_diff", "pre_existing"],
+            "description": "How the finding relates to the change: 'introduced_in_diff' for defects on added/modified lines, 'broken_by_diff' for untouched code newly broken by the diff, or 'pre_existing' for full-codebase audits (--all)."
+          },
+          "category": {
+            "type": "string",
+            "description": "Concise issue category, e.g. SQL Injection, N+1 Query, Null Dereference."
+          },
+          "path": {
+            "type": "string",
+            "description": "Repository-relative file path without leading ./"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Target line number (or ending line for multi-line findings). Use new-file line for RIGHT, old-file line for LEFT."
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Starting line number for multi-line findings, or 0 for single-line findings."
+          },
+          "side": {
+            "type": "string",
+            "enum": ["RIGHT", "LEFT"],
+            "description": "RIGHT for added/context lines (new file); LEFT only for deleted lines (old file)."
+          },
+          "title": {
+            "type": "string",
+            "description": "Concise single-line finding title."
+          },
+          "description": {
+            "type": "string",
+            "description": "Concrete explanation referencing exact code and failure/exploit/impact scenario."
+          },
+          "suggestion": {
+            "type": "string",
+            "description": "Exact drop-in replacement code for the target line(s) (no markdown fences or diff markers), or empty string if no concrete code fix applies."
+          }
+        }
+      }
+    }
+  }
+}
